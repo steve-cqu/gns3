@@ -30,6 +30,8 @@ sleep 1
 # NOAUTH is a healthy answer, not a failure: once a student sets requirepass — the fix the
 # activity asks for — an unauthenticated PING is *refused*, and treating that as "did not
 # answer" would tell them their fix broke the server. Found walking the activity live.
+# The message says only "started": naming requirepass here gave away the fault in the
+# troubleshooting labs, where a password the user doesn't know about is the cause.
 REPLY=$(valkey-cli ping 2>&1)
 if echo "$REPLY" | grep -q PONG; then
     echo "valkey-server started (replied PONG)."
@@ -39,8 +41,7 @@ if echo "$REPLY" | grep -q PONG; then
     echo "See every setting in force:   valkey-cli config get '*' | head"
     echo "Check what it is doing:       cache-status.sh"
 elif echo "$REPLY" | grep -q NOAUTH; then
-    echo "valkey-server started, and requirepass is set: it now refuses commands until you"
-    echo "authenticate. Talk to it with:   valkey-cli -a <password>"
+    echo "valkey-server started."
 else
     echo "valkey-server did not answer. Check /var/log/valkey/valkey.log"
     tail -n 10 /var/log/valkey/valkey.log 2>/dev/null | sed 's/^/   /'
