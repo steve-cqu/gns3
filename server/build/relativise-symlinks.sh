@@ -26,6 +26,21 @@
 
 [ $# -gt 0 ] || set -- /etc
 
+# /etc/ssl1.1 holds only two compatibility links for OpenSSL 1.1 (cert.pem, and certs pointing to
+# /etc/ssl/certs), from ca-certificates-bundle. Nothing uses them: the images carry only
+# libssl.so.3 (checked 16 Dec 2026). The `certs` link points to a DIRECTORY, and GNS3's export writes
+# only files, so the link is dropped while the node's .gns3_perms record still names it. The
+# first start of each node after an import then printed
+#     chmod: /etc/ssl1.1/certs: No such file or directory
+#     chown: /etc/ssl1.1/certs: No such file or directory
+# on each Alpine-based node's console (seen on Dev1 in git-server-gitea, 16 Dec 2026). Removing the
+# directory stops new projects carrying it. Run at start too (node-init.sh), so a project that
+# already has it loses it, and its record, at the node's next stop.
+# Only removed while it holds nothing but links, so anything a lab ever puts there is kept.
+if [ -d /etc/ssl1.1 ] && [ ! -L /etc/ssl1.1 ] && [ -z "$(find /etc/ssl1.1 -mindepth 1 ! -type l 2>/dev/null)" ]; then
+    rm -rf /etc/ssl1.1
+fi
+
 # The `while read` loop below runs in a subshell (it is on the right of a pipe), so a counter
 # incremented inside it would not survive. Tally through a file instead of guessing.
 TALLY=$(mktemp 2>/dev/null || echo /tmp/relativise.$$)

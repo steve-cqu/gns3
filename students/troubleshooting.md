@@ -124,6 +124,35 @@ reloads within about a second.
 
 ---
 
+### `chmod: /etc/ssl1.1/certs: No such file or directory`
+
+**Applies to:** the first start of a node in a project you imported (a ready-built start project, a
+handout, or anyone's exported project), on most Alpine-based nodes. The full message is:
+
+```
+chmod: /etc/ssl1.1/certs: No such file or directory
+chown: /etc/ssl1.1/certs: No such file or directory
+```
+
+**It is harmless: ignore it and carry on.** Nothing in any activity uses `/etc/ssl1.1`. It is a
+leftover link for an old version of OpenSSL, and the node's certificates are in `/etc/ssl/certs` as
+usual.
+
+**Why:** when a node starts, GNS3 restores the permissions it recorded for the node's saved files.
+Exporting a project leaves that link out but keeps it on the list, so the first start after an
+import complains about a file it cannot find. Stopping the node rewrites the list, so the message
+does not come back. A browser node can print similar lines for Firefox's cache folders, which you
+only see in its log.
+
+The ready-built projects and handouts have been cleaned, and appliance releases after December 2026
+remove the link, so the message should disappear over time.
+
+*Verified 16 December 2026, appliance v046 test build (amd64): an affected project printed the two
+lines on Dev1's first start and not on the next start or after closing and reopening; a cleaned
+project printed nothing. The image change was tested in a container, not yet in a release build.*
+
+---
+
 ## Inside a node
 
 ### `Fatal Python error: init_interp_main: can't initialize time`: a node's date is wrong by years
