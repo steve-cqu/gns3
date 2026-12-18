@@ -37,12 +37,20 @@ RUN ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime \
     sudo fail2ban libpam-pwquality libpwquality-tools \
     libpam-google-authenticator \
     john \
-    dsniff nftables rsyslog \
+    dsniff nftables rsyslog prometheus-node-exporter \
     hping3 mgen tcpreplay \
     sssd sssd-tools realmd adcli krb5-user ldap-utils \
     tzdata \
  && dpkg-reconfigure --frontend noninteractive tzdata \
  && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+# node_exporter, as in alpinenode, so an Ubuntu Host can be scraped by the Monitor node without
+# swapping it for another image: a group's own servers are Ubuntu Hosts (apt patching) and are
+# monitored in place. Ubuntu's package installs the binary as prometheus-node-exporter; the link
+# gives it the upstream name the activities use (`node_exporter &`, listening on :9100). It is
+# not started here: no systemd, and an activity starts it when it needs it. Universe, 1.7.0,
+# amd64 and arm64 (checked 17 Dec 2026).
+RUN ln -s /usr/bin/prometheus-node-exporter /usr/local/bin/node_exporter
 
 # Update CA certificates
 RUN update-ca-certificates
