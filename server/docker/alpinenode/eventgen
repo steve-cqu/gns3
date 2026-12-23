@@ -260,7 +260,7 @@ syslog_warn() {
 egpids() {
     for d in /proc/[0-9]*; do
         [ "${d#/proc/}" = "$$" ] && continue
-        tr '\0' '\n' <"$d/cmdline" 2>/dev/null | awk -v want="${1:-any}" '
+        tr '\0' '\n' 2>/dev/null <"$d/cmdline" | awk -v want="${1:-any}" '
             NR==2 { a1=$0 } NR==3 { a2=$0 }
             END { n=split(a1,f,"/"); ok=(f[n]=="eventgen") && (want=="any" ? (a2=="_run"||a2=="_episode") : a2==want); exit !ok }' \
             && echo "${d#/proc/}"
