@@ -37,7 +37,7 @@ RUN ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime \
     sudo fail2ban libpam-pwquality libpwquality-tools \
     libpam-google-authenticator \
     john \
-    dsniff nftables rsyslog prometheus-node-exporter \
+    dsniff nftables rsyslog \
     hping3 mgen tcpreplay \
     sssd sssd-tools realmd adcli krb5-user ldap-utils \
     tzdata \
@@ -50,7 +50,16 @@ RUN ln -fs /usr/share/zoneinfo/Etc/UTC /etc/localtime \
 # gives it the upstream name the activities use (`node_exporter &`, listening on :9100). It is
 # not started here: no systemd, and an activity starts it when it needs it. Universe, 1.7.0,
 # amd64 and arm64 (checked 17 Dec 2026).
-RUN ln -s /usr/bin/prometheus-node-exporter /usr/local/bin/node_exporter
+#
+# Installed AFTER the main list, in its own step, and new packages that add a system user belong
+# here too. System users are numbered in the order they are created, and a saved project keeps its
+# files under those numbers. In the main list this package's `prometheus` user took uid 100 and
+# moved `syslog` to 101, so rsyslogd could no longer write to a /var/log/remote saved with an
+# earlier image (found 24 Dec 2026: gns3-dev's security-ops-demo collected no logs).
+RUN apt-get update && apt-get install -y --no-install-recommends prometheus-node-exporter \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && ln -s /usr/bin/prometheus-node-exporter /usr/local/bin/node_exporter \
+ && test "$(id -u syslog)" = 100
 
 # Update CA certificates
 RUN update-ca-certificates
