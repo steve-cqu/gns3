@@ -653,7 +653,9 @@ nodes:
   # so patching can be taught offline and deterministically. The real archive cannot do that —
   # it needs Internet in the topology and gives a different answer every week, so no lab
   # written against it stays correct. Built AFTER ubuntunode: it is FROM it.
-  # See gns3-dev/notes/patch-management-activity.md.
+  # Since v048 it also holds a few real Ubuntu packages (suite cqu-packages), downloaded at build
+  # time; the build fails if ubuntunode is older than the archive, so rebuild both together.
+  # See gns3-dev/notes/patch-management-activity.md and package-server.md.
   patchnode:
     kind: docker
     image: cqugns3/patchnode:latest

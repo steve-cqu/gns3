@@ -41,9 +41,10 @@ fi
 nginx || { echo "FAILED: nginx did not start."; exit 1; }
 
 echo "Package repository serving on port 80. Suites available:"
+arch=$(dpkg --print-architecture)      # cqu-packages is indexed for this architecture only
 for d in "$REPO"/dists/*/; do
     suite=$(basename "$d")
-    n=$(grep -c '^Package: ' "$d/main/binary-amd64/Packages" 2>/dev/null || echo 0)
+    n=$(grep -c '^Package: ' "$d/main/binary-$arch/Packages" 2>/dev/null || echo 0)
     printf '  %-14s %s package(s)\n' "$suite" "$n"
 done
 echo

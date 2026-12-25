@@ -24,20 +24,28 @@ packages and their indices are already there, identical on every student's appli
 every rerun. That determinism is the reason the activity exists in this form at all — see
 gns3-dev/notes/patch-management-activity.md, decision D1.
 
+A FOURTH SUITE, cqu-packages, holds a few REAL Ubuntu packages (BIND, nginx, python3-apt) with
+what they depend on, so a lab can install a service from code with no Internet. It is kept apart
+from the three above so that the patching lab, which never adds it, is unchanged. The Dockerfile
+downloads the .debs into DEBS before running this script; they are per architecture, so this
+suite's index is written for the build's own architecture only. See gns3-dev/notes/package-server.md.
+
 NO SIGNING, DELIBERATELY. There is no `gpg` in the image and a lab repository has nothing to
 gain from a key students cannot verify anyway. Clients add the repository with `[trusted=yes]`,
 which skips the signature check. Hashes in `Release` are still generated and still checked by
 apt, so a truncated or edited index fails loudly.
 
-Every package is `Architecture: all` (they contain one text file each), but apt fetches
+Every made-up package is `Architecture: all` (they contain one text file each), but apt fetches
 `binary-<host arch>`, so the same index is written for both amd64 and arm64. One image
 definition therefore serves both appliances with no per-architecture logic.
 """
-import email.utils, gzip, hashlib, os, shutil, subprocess, time
+import email.utils, glob, gzip, hashlib, os, shutil, subprocess, sys, time
 
 REPO = "/opt/cqu-repo"
 POOL = os.path.join(REPO, "pool", "main")
 ARCHES = ["amd64", "arm64"]
+DEBS = "/tmp/debs"                                  # real packages, downloaded by the Dockerfile
+REAL_POOL = os.path.join(REPO, "pool", "packages")
 # Fixed, so two builds of this image produce byte-identical indices. No Valid-Until field is
 # written, so apt never treats the repository as expired however old the appliance is.
 DATE = email.utils.formatdate(time.mktime((2026, 9, 1, 9, 0, 0, 0, 0, 0)), usegmt=True)
@@ -138,7 +146,7 @@ def build_deb(name, version, description, changelog):
     return os.path.basename(out)
 
 
-def control_stanza(deb_path, filename, description):
+def control_stanza(deb_path, filename, description, pool="main"):
     """The package's own control fields, plus the four the index adds."""
     ctl = subprocess.run(["dpkg-deb", "-f", deb_path],
                          capture_output=True, text=True, check=True).stdout.strip()
@@ -158,15 +166,15 @@ def control_stanza(deb_path, filename, description):
     dmd5 = hashlib.md5((description + "\n").encode()).hexdigest()
     return (f"{ctl}\n"
             f"Description-md5: {dmd5}\n"
-            f"Filename: pool/main/{filename}\n"
+            f"Filename: pool/{pool}/{filename}\n"
             f"Size: {len(blob)}\n"
             f"SHA256: {hashlib.sha256(blob).hexdigest()}\n")
 
 
-def write_indices(suite, stanzas):
-    """Write Packages + Packages.gz for every architecture, then the suite's Release."""
+def write_indices(suite, stanzas, arches=ARCHES):
+    """Write Packages + Packages.gz for each architecture, then the suite's Release."""
     hashed = []
-    for arch in ARCHES:
+    for arch in arches:
         d = f"{REPO}/dists/{suite}/main/binary-{arch}"
         os.makedirs(d, exist_ok=True)
         body = ("\n".join(stanzas) + "\n").encode()
@@ -185,7 +193,7 @@ def write_indices(suite, stanzas):
         "Label: CQU Lab",
         f"Suite: {suite}",
         f"Codename: {suite}",
-        f"Architectures: {' '.join(ARCHES)}",
+        f"Architectures: {' '.join(arches)}",
         "Components: main",
         f"Description: CQU teaching repository ({suite})",
         f"Date: {DATE}",
@@ -195,6 +203,35 @@ def write_indices(suite, stanzas):
     lines.append("SHA256:")
     lines += [f" {hashlib.sha256(b).hexdigest()} {len(b)} {rel}" for rel, b in hashed]
     open(f"{REPO}/dists/{suite}/Release", "w").write("\n".join(lines) + "\n")
+
+
+def output(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+
+
+def add_real_packages():
+    """Index the downloaded Ubuntu packages as the suite cqu-packages."""
+    debs = sorted(glob.glob(f"{DEBS}/*.deb"))
+    if not debs:
+        sys.exit(f"no packages in {DEBS}: the Dockerfile's download step failed")
+    os.makedirs(REAL_POOL)
+    stanzas, stale = [], []
+    for deb in debs:
+        name, version = (output("dpkg-deb", "-f", deb, f) for f in ("Package", "Version"))
+        # This image is FROM ubuntunode, so what is installed here is what an Ubuntu Host has. If
+        # the suite held another version, an Ubuntu Host would be offered extra updates, and the
+        # patching lab's list of three would no longer be three.
+        have = output("dpkg-query", "-W", "-f", "${Version}", name)
+        if have and have != version:
+            stale.append(f"  {name}: ubuntunode has {have}, downloaded {version}")
+        shutil.copy(deb, REAL_POOL)
+        stanzas.append(control_stanza(deb, os.path.basename(deb),
+                                      output("dpkg-deb", "-f", deb, "Description"), "packages"))
+    if stale:
+        sys.exit("ubuntunode is older than the Ubuntu archive. Rebuild it, then this image:\n"
+                 + "\n".join(stale))
+    write_indices("cqu-packages", stanzas, [output("dpkg", "--print-architecture")])
+    print(f"  cqu-packages   {len(stanzas)} package(s)")
 
 
 def main():
@@ -208,6 +245,7 @@ def main():
     for suite, stanzas in sorted(suites.items()):
         write_indices(suite, stanzas)
         print(f"  {suite:14} {len(stanzas)} package(s)")
+    add_real_packages()
     shutil.rmtree("/tmp/build", ignore_errors=True)
     print(f"repository built at {REPO}")
 
